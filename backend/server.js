@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 
 const express = require('express');
@@ -17,6 +16,13 @@ const {
 const emailScanner = require('./emailScanner');
 const phoneScanner = require('./phoneScanner');
 const calculateRisk = require('./riskEngine');
+
+const {
+    buildCompactReport,
+    createReportToken,
+    readReportToken,
+    explainReport
+} = require('./aiExplainer');
 
 const {
     startTelegramBot,
@@ -61,6 +67,15 @@ const verificationStartLimiter = rateLimit({
 const otpLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10
+});
+
+const aiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 15,
+    message: {
+        success: false,
+        message: 'Too many AI requests. Try again later.'
+    }
 });
 
 const authLimiter = rateLimit({
@@ -253,9 +268,16 @@ app.post('/api/scan', scanLimiter, requireAuth, async (req, res) => {
         const risk = calculateRisk(result.findings || []);
         const findings = risk.findings;
 
+        // Signed compact report, later used by /api/ai/explain
+        const aiToken = createReportToken(
+            req.user._id,
+            buildCompactReport(mode, risk, findings)
+        );
+
         res.json({
             success: true,
             mode,
+            aiToken,
             totalExposures: findings.filter(
                 item => item.status === 'found'
             ).length,
@@ -271,6 +293,46 @@ app.post('/api/scan', scanLimiter, requireAuth, async (req, res) => {
         res.status(500).json({
             success: false,
             message: 'Unable to complete scan.'
+        });
+    }
+});
+
+// AI EXPLANATION (GROQ)
+app.post('/api/ai/explain', aiLimiter, requireAuth, async (req, res) => {
+    try {
+        const { aiToken } = req.body;
+
+        if (typeof aiToken !== 'string' || !aiToken) {
+            return res.status(400).json({
+                success: false,
+                message: 'Scan report is missing. Run a scan first.'
+            });
+        }
+
+        let report;
+
+        try {
+            report = readReportToken(aiToken, req.user._id);
+        } catch (error) {
+            return res.status(400).json({
+                success: false,
+                message: 'Scan report expired. Please run the scan again.'
+            });
+        }
+
+        const explanation = await explainReport(report);
+
+        res.json({
+            success: true,
+            explanation
+        });
+
+    } catch (error) {
+        console.error('AI explain error:', error.message);
+
+        res.status(502).json({
+            success: false,
+            message: error.message || 'Unable to generate AI explanation.'
         });
     }
 });

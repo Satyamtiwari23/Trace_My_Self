@@ -1,4 +1,3 @@
-
 (() => {
     'use strict';
 
@@ -120,7 +119,7 @@
     const scanBtn = form.querySelector('.scan-btn');
 
 
-    const API_BASE = 'https://trace-my-self.vercel.app/api';
+    const API_BASE = 'http://localhost:5050/api';//'https://trace-my-self.vercel.app/api';
     const API_URL = `${API_BASE}/scan`;
 
     const state = {
@@ -129,10 +128,16 @@
         sessionId: null,
         verified: false,
         verifiedValue: '',
-        polling: false
+        polling: false,
+        aiToken: null
     };
 
     const verificationPanel = document.getElementById('verificationPanel');
+
+    const aiPanel = document.getElementById('aiPanel');
+    const aiExplainBtn = document.getElementById('aiExplainBtn');
+    const aiStatus = document.getElementById('aiStatus');
+    const aiOutput = document.getElementById('aiOutput');
 
     const emailVerification = document.getElementById('emailVerification');
     const phoneVerification = document.getElementById('phoneVerification');
@@ -557,6 +562,7 @@
             summary.innerHTML = '';
             results.innerHTML = '';
             terminal.classList.remove('on');
+            resetAiPanel();
 
             input.focus();
         });
@@ -755,6 +761,90 @@
             await wait(2500);
         }
     }
+
+    /* ============================================================
+       AI EXPLANATION (GROQ)
+    ============================================================ */
+
+    function resetAiPanel() {
+        state.aiToken = null;
+        aiPanel.hidden = true;
+        aiOutput.innerHTML = '';
+        aiStatus.textContent = '';
+        aiStatus.className = 'ai-status';
+        aiExplainBtn.disabled = false;
+        aiExplainBtn.textContent = 'Explain with AI';
+    }
+
+    function aiListHTML(title, items) {
+        if (!Array.isArray(items) || !items.length) return '';
+
+        return `
+            <div class="ai-block">
+                <h4>${escapeHTML(title)}</h4>
+                <ul>
+                    ${items.map(i => `<li>${escapeHTML(i)}</li>`).join('')}
+                </ul>
+            </div>
+        `;
+    }
+
+    function renderAiExplanation(ex) {
+        aiOutput.innerHTML = `
+            ${ex.summary ? `
+                <div class="ai-block">
+                    <h4>Summary</h4>
+                    <p>${escapeHTML(ex.summary)}</p>
+                </div>` : ''}
+            ${aiListHTML('What is exposed', ex.whatIsExposed)}
+            ${aiListHTML('Possible risks', ex.risks)}
+            ${aiListHTML('What you should do', ex.actions)}
+            <p class="ai-disclaimer">
+                AI-generated explanation based only on the scan summary.
+                It can make mistakes — treat it as guidance, not a guarantee.
+            </p>
+        `;
+    }
+
+    function showAiPanel(scanResponse) {
+        resetAiPanel();
+
+        if (!scanResponse.aiToken) return;
+
+        state.aiToken = scanResponse.aiToken;
+        aiPanel.hidden = false;
+    }
+
+    aiExplainBtn.addEventListener('click', async () => {
+        if (!state.aiToken) {
+            aiStatus.textContent = 'Run a scan first.';
+            aiStatus.className = 'ai-status error';
+            return;
+        }
+
+        aiExplainBtn.disabled = true;
+        aiOutput.innerHTML = '';
+        aiStatus.className = 'ai-status';
+        aiStatus.textContent = 'Analysing your report with AI...';
+
+        try {
+            const data = await apiRequest(`${API_BASE}/ai/explain`, {
+                method: 'POST',
+                body: JSON.stringify({ aiToken: state.aiToken })
+            });
+
+            aiStatus.textContent = '';
+            renderAiExplanation(data.explanation || {});
+            aiExplainBtn.textContent = 'Regenerate explanation';
+
+        } catch (error) {
+            aiStatus.textContent = error.message;
+            aiStatus.className = 'ai-status error';
+
+        } finally {
+            aiExplainBtn.disabled = false;
+        }
+    });
 
     /* TERMINAL */
 
@@ -1037,6 +1127,7 @@
     /* ERROR DISPLAY */
 
     function showError(message) {
+        resetAiPanel();
         summary.classList.remove('on');
         summary.innerHTML = '';
 
@@ -1126,6 +1217,7 @@
         summary.classList.remove('on');
         summary.innerHTML = '';
         results.innerHTML = '';
+        resetAiPanel();
 
         try {
             const response = await fetch(API_URL, {
@@ -1161,6 +1253,7 @@
             await wait(250);
 
             renderResults(data);
+            showAiPanel(data);
 
             setVerificationMessage(
                 'Scan completed. Verify again before starting another scan.'

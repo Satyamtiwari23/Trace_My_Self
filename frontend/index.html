@@ -252,6 +252,8 @@
                         EMAIL SCANS USE XPOSEDORNOT · PHONE SCANS USE LEAKCHECK
                         <br />
                         YOUR INPUT IS SENT TO THESE PUBLIC APIS
+                        <br />
+                        AI EXPLANATION SENDS ONLY A BREACH SUMMARY TO GROQ — NOT YOUR EMAIL OR PHONE
                     </div>
                 </div>
 
@@ -260,6 +262,23 @@
                     <div class="terminal" id="terminal"></div>
                     <div class="summary" id="summary"></div>
                     <div class="results" id="results"></div>
+
+                    <!-- AI EXPLANATION -->
+                    <div class="ai-panel" id="aiPanel" hidden>
+                        <p class="ai-kicker">// AI ANALYSIS</p>
+                        <h3>Understand these results</h3>
+                        <p class="ai-desc">
+                            Get a short, plain-language explanation of what was exposed,
+                            what the risks are and what to do next.
+                        </p>
+
+                        <button type="button" class="verify-btn" id="aiExplainBtn">
+                            Explain with AI
+                        </button>
+
+                        <p class="ai-status" id="aiStatus" aria-live="polite"></p>
+                        <div class="ai-output" id="aiOutput"></div>
+                    </div>
                 </div>
             </div>
         </section>
